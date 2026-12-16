@@ -713,6 +713,47 @@ fn test_tag_larger_than_image_data() {
 }
 
 #[test]
+fn oversized_tag_buf_is_refused_at_ifd_value_size() {
+    // A 2,000,000-byte ASCII Software tag read through find_tag_buf must be
+    // refused at the 1 MiB ifd_value_size, before any buffer grows to its size.
+    use tiff::tags::{Tag, ValueBuffer};
+
+    let mut data = Vec::new();
+    data.extend_from_slice(b"II");
+    data.extend_from_slice(&42u16.to_le_bytes());
+    data.extend_from_slice(&8u32.to_le_bytes());
+    let tags: [(u16, u16, u32, u32); 9] = [
+        (256, 3, 1, 1),         // ImageWidth
+        (257, 3, 1, 1),         // ImageLength
+        (258, 3, 1, 8),         // BitsPerSample
+        (259, 3, 1, 1),         // Compression
+        (262, 3, 1, 1),         // Photometric
+        (273, 4, 1, 0),         // StripOffsets
+        (277, 3, 1, 1),         // SamplesPerPixel
+        (279, 4, 1, 1),         // StripByteCounts
+        (305, 2, 2_000_000, 8), // Software, ASCII, count past the file
+    ];
+    data.extend_from_slice(&(tags.len() as u16).to_le_bytes());
+    for (tag, typ, count, value) in tags {
+        data.extend_from_slice(&tag.to_le_bytes());
+        data.extend_from_slice(&typ.to_le_bytes());
+        data.extend_from_slice(&count.to_le_bytes());
+        data.extend_from_slice(&value.to_le_bytes());
+    }
+    data.extend_from_slice(&0u32.to_le_bytes());
+
+    let mut decoder = Decoder::open(Cursor::new(&data)).unwrap();
+    decoder.next_image().unwrap();
+    let mut ifd = decoder.current_ifd();
+    let mut buf = ValueBuffer::default();
+    match ifd.find_tag_buf(Tag::Software, &mut buf) {
+        Err(tiff::TiffError::LimitsExceeded) => {}
+        other => panic!("expected LimitsExceeded, got {other:?}"),
+    }
+    assert!(buf.as_bytes().len() <= 1024 * 1024);
+}
+
+#[test]
 fn test_too_many_value_bytes() {
     let image = [
         73, 73, 43, 0, 8, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 0, 8, 0, 0, 0,

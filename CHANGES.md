@@ -25,6 +25,9 @@ Compatibility:
   TileHeight/TileLength tag now marks an image as tiled. Data is no retrieved
   from either StripOffsets or TileOffsets with the latter taking precedence.
   This is closer to the behavior of libtiff.
+- `IfdDecoder::find_tag_buf` now fails with `LimitsExceeded` for a tag larger
+  than `Limits::ifd_value_size` (1 MiB by default). Raise that limit to read
+  larger tags, such as a big ICC profile or XMP block.
 
 # Version 0.11.3
 
